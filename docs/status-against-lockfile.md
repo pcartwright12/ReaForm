@@ -1,5 +1,7 @@
 # Status Against Lockfile
 
+The historical foundation assessment below predates the generator workbench. See [the migration audit](reafux-migration.md) for current generation, evaluation and rule coverage.
+
 This document compares the current repository to the attached project lockfile. It is intentionally explicit: the repository is an early subset of the target architecture, not a completed implementation of that spec.
 
 ## Summary
@@ -22,6 +24,7 @@ The lockfile describes a much broader Phase 1 foundation with registries, richer
 - A small top-level `main.lua` orchestration surface
 - A workflow/controller layer for GUI-safe ruleset selection, generate/evaluate/transform actions, object listing, and session state
 - A minimal REAPER GUI entry script for the first interactive generate/evaluate/transform loop
+- A separate responsive composition foundation: general relational DAG, immutable document revisions, action references, authored overlays, scoped MIDI writes, recovery journals, cooperative scheduling, and a four-phase stackedit workbench (simulated API validation; live REAPER acceptance pending)
 - Directory-level `ruleset.lua` wrappers for the placeholder ruleset families
 - Stricter schema validation for optional ruleset/profile fields that previously normalized malformed data away
 - Formal non-executable execution state for persisted-only imported rulesets and transforms

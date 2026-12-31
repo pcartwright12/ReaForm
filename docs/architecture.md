@@ -2,9 +2,9 @@
 
 ## Overview
 
-The current ReaForm repository is a small, ruleset-driven skeleton. It establishes generic contracts and shared execution flow without implementing the larger lockfile architecture yet.
+ReaForm combines a generic ruleset foundation with a versioned, responsive composition workbench. The newer composition workflow isolates each document, while the earlier ruleset and fixed-pipeline APIs retain their shared registries. The larger lockfile architecture remains a target.
 
-Today the codebase is organized around six areas:
+The codebase is organized around these areas:
 
 - `main.lua`: top-level entry surface for loading rulesets, exposing shared services, and orchestrating common repository flows
 - `reaform/core/`: contract validation, canonical schema normalization, and in-memory registries
@@ -12,6 +12,7 @@ Today the codebase is organized around six areas:
 - `reaform/engine/`: shared entry points plus small evaluation dispatch helpers
 - `reaform/rulesets/`: domain-specific example rulesets with directory-level `ruleset.lua` wrappers
 - `reaform/workflows/`: GUI-safe workflow/controller modules above `main.lua`
+- `reaform/hosts/`: deterministic offline composition host
 - `reaper/`: REAPER-hosted GUI entry scripts
 - `reaform/tests/`: contract and behavior coverage
 - `reaform/utils/`: validation and result helpers used across the repository
@@ -182,6 +183,8 @@ These helpers give the current repository a consistent success and failure shape
 - `ReaForm.generate(ruleset_reference, context)`
 - `ReaForm.evaluate(ruleset_reference, context)`
 - `ReaForm.apply_transform(transform_reference, input, context)`
+- `ReaForm.create_composition(options)`
+- `ReaForm.load_composition(path, options)`
 - `ReaForm.registries`
 - `ReaForm.persistence`
 - `ReaForm.generator`
@@ -248,5 +251,44 @@ That REAPER-hosted GUI script now exists in `reaper/gui_main.lua`. It consumes t
 The next interactive architectural step is now to refine output presentation and session-driven UI behavior on top of that first loop.
 
 The detailed plan for that interactive loop lives in [Interactive Loop Plan](interactive-loop-plan.md).
+
+## Composition Pipeline
+
+The earlier interactive slice remains available as a separate fixed Generate → Transform → Evaluate workflow:
+
+- `reaform/core/pipeline.lua` owns the JSON-safe, version-1 pipeline schema, three ordered stages, stable graph IDs, and two explicit edges.
+- `reaform/workflows/pipeline_workflow.lua` owns stage configuration, execution, invalidation, history, inspection, and save/load. Each stage specifies its own ruleset and named context parameters; Transform also specifies a transform ID.
+- `reaper/pipeline_graph.lua` maps snapshots to `mermaid_reaimgui` positional flowchart calls and returns clicked stage IDs. It does not execute musical operations or own composition state.
+- `reaper/pipeline_main.lua` hosts the graph and selected-stage inspector using ReaImGui 0.10. `reaper/imgui_api.lua` provides versioned binding loading; the original action GUI retains its 0.9 binding.
+
+Execution follows the fixed edges, resolves explicit upstream object IDs, checks ruleset/transform object types, and delegates operations to `main.lua`. It uses no session-global "last object" as input. Every material-producing run creates a new canonical registered object with pipeline/stage/run provenance. Transform output records its parent and a `transforms_from` relationship; evaluation is stored in the analysis registry against the actual transformed object.
+
+Configuration changes invalidate the affected stage and its downstream stages. Rerunning an upstream stage invalidates dependent results even when the musical payload is identical, because the output has a new identity. Failed runs prevent downstream reuse; prior output references and run history remain inspectable. A successful evaluation stage means evaluation executed successfully; its musical classification can still report failure.
+
+Pipeline snapshots live in project `metadata.pipeline`, with their own schema version. The existing project persistence format stores registry objects, analyses, relationships, executable ruleset module references, and pipeline history together. Loading first validates the pipeline definition, then restores registries and marks saved results stale against the current code. This remains a shared-registry workflow, not an isolated multi-document session.
+
+The dependency is loaded from a configurable local `stackedit_reaimgui` checkout. Native flowcharts inherit the host's ImGui style. Automated checks use a simulated host, including opt-in checks against the actual dependency; real REAPER interaction and rendering remain user-owned validation. That older workflow keeps its fixed topology and registry persistence format.
+
+## Responsive Composition Boundary
+
+The primary GUI now follows concept B. `reaform/workflows/graph_workbench.lua` projects a selected phrase/section's canonical upstream subgraph, stops at nested group boundaries, includes scoped loose nodes, and lays out stable layers with upstream ordering to avoid unnecessary crossings. It does not own musical data or execute material. `reaper/composition_workbench.lua` draws native flat cards, separate input/output ports, wires, overview, breadcrumbs, library, and contextual settings. Selection/pan/zoom/drag are view operations; authored settings and port connections queue existing presenter commands after ImGui scopes close. The optional node `graph_scope` is validated independently of the acyclic musical edges, including owner existence and nesting-cycle checks. Parallel connections append inputs instead of replacing the previous voice. New library operations reuse existing relation/action/sequence/parallel semantics; no generation or evaluation capability is implied by placeholder rulesets. Previous palette, arrangement, and detailed tools remain accessible.
+
+The newer workflow represents freely revisitable composition activities over a general DAG. `composition_workspace.lua` defines activity labels, musical-scale choices, review states, and listening prompts; persisted phase IDs remain unchanged. `composition_graph.lua` validates node/edge identities, cycles, input counts, optional musical context, canvas roles, sequence placement, and automatic/manual/pinned links. Source, action, relation, sequence, and parallel nodes operate on explicit beat-based materials. `relational_engine.lua` evaluates affected branches, omits disabled sequence inputs, includes authored silence, tracks stale/manual paths, merges authored overlays, and retains previous valid results on conflicts.
+
+`composition_canvas.lua` projects that DAG as palettes, canvas tabs, simultaneous voice rows, and an ordered piece flow. Optional `sketchbook` metadata stores names, membership, and category; it does not duplicate material. Every placement is a unique relation node, allowing repeated references and independent variations. Row/flow sequences concatenate clips; parallel canvas nodes combine voices at time zero and use the longest voice duration. `material.lua` implements bounded parallel merging and clip variations (chromatic transpose, absolute-pitch inversion, paired-note retrograde, trim, time scale, repetition, and rests). Legacy sequence documents project without mutation; adding a voice introduces a parallel parent while pinned historical edges keep their original source. Canvas plans validate graph and layout together, then use existing transactions/history/persistence.
+
+`transformation_settings.lua` projects missing defaults for UI comparison, summarizes saved recipes, and resets only transformation fields. Relation `operation` values remain the canonical persistent settings; optional boolean `bypass` skips those transformations without discarding their values. Material realization always starts from an input snapshot, so edits do not compound on a previous output. The clip panel defaults to automatic queued updates, batches that frame's edited settings, and leaves idle frames inert. Manual staging/revert/apply remains available. Draft controls synchronize when recipe/selection/history changes, and output publication uses the existing guarded writes and compensation. The maps share setting summaries; MIDI-link navigation selects the row without creating a binding. New bypass metadata is optional in version-1 documents.
+
+`revision_store.lua` privately stores immutable full states and supports prepare/commit tokens, branch heads, compare, and restore-as-new-revision. `composition_workflow.lua` owns document state, source guards, binding observation, action receipts, failed attempts, and recovery. It does not use or replace the legacy object registries. `document_file.lua` verifies JSON/checksums and replaces files with backup recovery; workflow autosave checks for a changed disk document and journals writes before publication.
+
+Actions are persistent references to native/custom/script REAPER commands, not app-owned editing tools. `action_reference.lua` resolves and fingerprints an implementation, establishes selection, executes a copy through an injected host, validates capture scope, and reconciles event identities. Arbitrary authored changes are three-way overlays. Action snapshots are authoritative for restoration; recipes govern recomputation, which can differ for nondeterministic actions.
+
+`midi_snapshot.lua` roundtrips complete raw MIDI event bytes, flags, and unknown messages. `midi_binding.lua` separates ownership of contents, duration, position, and track assignment. `write_transaction.lua` captures/checks all targets, applies and verifies writes under one undo group, finalizes persistence, and compensates partial failures. Recovery blocks publication until resolved. `composition_scheduler.lua` coalesces queued edits and rejects obsolete prepared work; observation is opt-in and debounced.
+
+`reaper/midi_host.lua` is an inert injected adapter until explicit methods are invoked. It resolves project/item/take identities and refuses active-project fallbacks. `reaper/midi_workspace.lua` requires a dedicated user-configured scratch project distinct from all linked composition projects. It journals ownership/preimages/completed results, stages action input, validates dispatch context, supports deferred completion/cancellation/restart, and restores scratch state. This is a project-local isolation mechanism, not a sandbox for arbitrary script side effects.
+
+`composition_presenter.lua` supplies palette/canvas catalogs, musical and detailed recipe maps, independent source creation, note sketching, musical context, realization-specific reviews, historical inspection, and branch/restore controls. Annotation/brief/layout changes commit revisions without musical recomputation; graph edits evaluate changed topology and its dependents, leaving independent branches untouched. `reaper/composition_canvas.lua` renders material cards, duration-width clips, shared selection, drag/drop, and variation inspectors. `reaper/composition_main.lua` retains advanced recipes/history/links/setup and queues callbacks outside active ImGui scopes. Its fresh example is built privately by `examples/palette_canvas.lua` with pure memory-host operations; saved documents take precedence. Shared listening uses verified existing MIDI bindings and project-specific transport APIs. Construction performs no native application calls. Automated rendering and host tests inject fake API tables. Palette, arrangement, and map visuals were checked in REAPER 7.86+dev1202; native MIDI/action/playback acceptance remains pending.
+
+See [Responsive Composition](responsive-composition.md) for setup, operation, persistence guarantees, capture boundaries, and current limitations. Full semantic orchestration, audio/FX/automation support, revision compaction/merging, and stronger cross-process storage remain future work.
 
 For the larger architecture that the project intends to reach, see [Status Against Lockfile](status-against-lockfile.md).

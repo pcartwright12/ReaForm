@@ -2,3 +2,8 @@
 project_state_*.json
 ruleset_state_*.json
 profile_state_*.json
+pipeline_state_*.json
+composition_state_*.json
+composition_state_*.json.*.tmp
+composition_state_*.json.*.backup
+composition_state_*.json.backup

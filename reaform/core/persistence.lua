@@ -59,6 +59,10 @@ local function encode_json(value, seen)
     if value_type == "string" then
         return "\"" .. escape_string(value) .. "\""
     end
+    -- Fractional beat positions must round-trip at the precision used by Data.fingerprint.
+    if value_type == "number" and math.type(value) == "float" then
+        return string.format("%.17g", value)
+    end
     if value_type == "number" or value_type == "boolean" then
         return tostring(value)
     end
@@ -326,6 +330,22 @@ local function decode_file(path, failure_message)
     end
 
     return Result.ok(decoded_or_error)
+end
+
+-- JSON text helpers for editable workflow parameters; never evaluate Lua code.
+function Persistence.encode_value(value)
+    local ok, encoded = pcall(encode_json, value, {})
+    if not ok then return Result.fail({ { code = "persistence.encode_failed", message = tostring(encoded), severity = "error" } }) end
+    return Result.ok(encoded)
+end
+
+function Persistence.decode_value(text)
+    if type(text) ~= "string" then
+        return Result.fail({ { code = "persistence.decode_failed", message = "JSON input must be text.", severity = "error" } })
+    end
+    local ok, decoded = pcall(decode_json, text)
+    if not ok then return Result.fail({ { code = "persistence.decode_failed", message = tostring(decoded), severity = "error" } }) end
+    return Result.ok(decoded)
 end
 
 function Persistence.serialize_ruleset_state(ruleset)

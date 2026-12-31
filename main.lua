@@ -38,12 +38,15 @@ local Evaluator = require("reaform.engine.evaluator")
 local ReaForm = {}
 
 local RULESET_MODULES = {
-    counterpoint = "reaform.rulesets.counterpoint.ruleset",
     serialism = "reaform.rulesets.serialism.ruleset",
     neo_riemannian = "reaform.rulesets.neo_riemannian.ruleset",
     schenkerian = "reaform.rulesets.schenkerian.ruleset",
     custom = "reaform.rulesets.custom.ruleset",
 }
+require("reaform.core.generator_registry").install(require("reaform.rulesets.library"))
+for _, spec in ipairs(require("reaform.rulesets.library")) do
+    RULESET_MODULES[spec.key] = spec.module
+end
 
 function ReaForm.get_ruleset_module_map()
     local out = {}
@@ -51,6 +54,12 @@ function ReaForm.get_ruleset_module_map()
         out[key] = value
     end
     return out
+end
+
+function ReaForm.builtin_count()
+    local count = 0
+    for _ in pairs(RULESET_MODULES) do count = count + 1 end
+    return count
 end
 
 function ReaForm.load_ruleset(name_or_module_path)
@@ -209,6 +218,9 @@ function ReaForm.evaluate(ruleset_reference, context)
         return resolved
     end
 
+    if context and type(context.rules)=="table" and next(context.rules) then
+        return require("reaform.rulesets.compile").evaluate(resolved.data,context)
+    end
     return Evaluator.evaluate(resolved.data, context)
 end
 
@@ -233,5 +245,13 @@ ReaForm.registries = {
 ReaForm.persistence = Persistence
 ReaForm.generator = Generator
 ReaForm.evaluator = Evaluator
+
+function ReaForm.create_composition(options)
+    return require("reaform.workflows.composition_workflow").create(options)
+end
+
+function ReaForm.load_composition(path, options)
+    return require("reaform.workflows.composition_workflow").load(path, options)
+end
 
 return ReaForm

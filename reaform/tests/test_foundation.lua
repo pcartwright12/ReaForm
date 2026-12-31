@@ -20,6 +20,8 @@ local serialism = ReaForm.load_ruleset("serialism")
 local schenkerian = ReaForm.load_ruleset("schenkerian")
 
 local Tests = {}
+local test_source = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/")
+local repository_root = (test_source:match("^(.*)/[^/]+$") or "reaform/tests"):gsub("/reaform/tests$", "")
 
 local function assert_true(value, message)
     if not value then
@@ -28,7 +30,7 @@ local function assert_true(value, message)
 end
 
 local function read_file(path)
-    local handle = assert(io.open(path, "r"))
+    local handle = assert(io.open(repository_root .. "/" .. path, "r"))
     local content = handle:read("*a")
     handle:close()
     return content
@@ -46,9 +48,9 @@ function Tests.run()
 
     ReaForm.reset_state()
     local registered_builtins = ReaForm.register_builtin_rulesets()
-    assert_true(registered_builtins.ok and registered_builtins.data.count == 5, "main should bootstrap built-in rulesets")
+    assert_true(registered_builtins.ok and registered_builtins.data.count == require("main").builtin_count(), "main should bootstrap built-in rulesets")
     local exported_from_main = ReaForm.export_project({ purpose = "main-bootstrap-test" })
-    assert_true(exported_from_main.ok and #exported_from_main.data.rulesets == 5, "main should export project snapshots through the orchestration surface")
+    assert_true(exported_from_main.ok and #exported_from_main.data.rulesets == require("main").builtin_count(), "main should export project snapshots through the orchestration surface")
     test_count = test_count + 1
 
     local workflow_created = SessionWorkflow.create({
@@ -58,7 +60,7 @@ function Tests.run()
     assert_true(workflow_created.ok, "session workflow should initialize")
     local workflow = workflow_created.data
     local workflow_rulesets = workflow.list_rulesets()
-    assert_true(workflow_rulesets.ok and #workflow_rulesets.data == 5, "session workflow should list registered rulesets")
+    assert_true(workflow_rulesets.ok and #workflow_rulesets.data == require("main").builtin_count(), "session workflow should list registered rulesets")
     local workflow_selected = workflow.select_ruleset("serialism")
     assert_true(workflow_selected.ok and workflow_selected.data.active_ruleset_id == serialism.id, "session workflow should select the active ruleset")
     local workflow_transforms = workflow.list_transforms()
@@ -352,6 +354,7 @@ function Tests.run()
     future_ruleset_handle:write('{"id":"future.ruleset","name":"Future RuleSet","domain":"custom","object_types":["Artifact"],"constraints":[],"transformations":[],"has_generator_strategy":false,"has_evaluation_strategy":false,"serialization_version":99}')
     future_ruleset_handle:close()
     local future_ruleset_load = Persistence.load_ruleset(future_ruleset_path)
+    os.remove(future_ruleset_path)
     assert_true(not future_ruleset_load.ok and future_ruleset_load.errors[1].code == "persistence.unsupported_ruleset_serialization_version", "ruleset load should reject unsupported future serialization versions")
     test_count = test_count + 1
 

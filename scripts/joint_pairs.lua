@@ -1,0 +1,12 @@
+local M=require("scripts.pair_cases")
+local R=require("main")
+local spec=R.load_ruleset("cantus")
+local out=assert(io.open("output/pair-joint.tsv","w"))
+out:write("mode\tpair\tcf\tmoving\tresult\tstates\tcantus\n")
+M.each(function(c,id)
+    c.reference=nil
+    local ref,m,stats=spec.plan_pair(c)
+    out:write(id,"\t",ref and "pass" or stats.proof or "domain","\t",stats.states,"\t",ref and M.notes(ref) or "-","\n")
+    out:flush()
+end)
+out:close()

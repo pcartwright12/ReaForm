@@ -28,10 +28,56 @@ end
 prepend_package_path(get_repository_root(get_script_directory()))
 
 local suites = {
+    (require("reaform.tests.test_isolation")),
+    (require("reaform.tests.test_studio")),
+    (require("reaform.tests.test_network")),
+    (require("reaform.tests.test_cards")),
+    (require("reaform.tests.test_six_cards")),
+    (require("reaform.tests.test_material_spec")),
+    (require("reaform.tests.test_parity")),
+    (require("reaform.tests.test_parity_release")),
+    (require("reaform.tests.test_planning_limits")),
+    (require("reaform.tests.test_range_advice")),
+    (require("reaform.tests.test_species_advice")),
+    (require("reaform.tests.test_salzer_schachter")),
+    (require("reaform.tests.test_advanced_studies")),
+    (require("reaform.tests.test_historical")),
+    (require("reaform.tests.test_whole")),
+    (require("reaform.tests.test_whole_release")),
+    (require("reaform.tests.test_spans")),
+    (require("reaform.tests.test_readings")),
+    (require("reaform.tests.test_pivots")),
+    (require("reaform.tests.test_variations")),
+    (require("reaform.tests.test_phrygian")),
+    (require("reaform.tests.test_pair_options")),
+    (require("reaform.tests.test_pair_search")),
+    (require("reaform.tests.test_cycles")),
+    (require("reaform.tests.test_regions")),
+    (require("reaform.tests.test_inferred")),
+    (require("reaform.tests.test_interaction")),
+    (require("reaform.tests.test_edition_decisions")),
+    (require("reaform.tests.test_textbook")),
+    (require("reaform.tests.test_musicianship")),
+    (require("reaform.tests.test_musical")),
     (require("reaform.tests.test_contracts")),
     (require("reaform.tests.test_behavior")),
     (require("reaform.tests.test_foundation")),
+    (require("reaform.tests.test_gui")),
+    (require("reaform.tests.test_pipeline")),
+    (require("reaform.tests.test_responsive")),
+    (require("reaform.tests.test_reaper_adapter")),
+    (require("reaform.tests.test_composition_durability")),
+    (require("reaform.tests.test_composition_scheduler")),
+    (require("reaform.tests.test_action_workspace")),
+    (require("reaform.tests.test_composition_ui")),
+    (require("reaform.tests.test_composition_canvas")),
+    (require("reaform.tests.test_graph_workbench")),
+    (require("reaform.tests.test_node_audition")),
 }
+
+if arg and arg[1] == "--stackedit" then
+    suites[#suites + 1] = require("reaform.tests.test_pipeline_stackedit")
+end
 
 local total_tests = 0
 local failed = false

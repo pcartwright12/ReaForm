@@ -159,6 +159,7 @@ function SessionWorkflow.create(options)
             return resolved
         end
 
+        local ruleset_changed = state.active_ruleset_id ~= resolved.data.id
         state.active_ruleset_id = resolved.data.id
         local refreshed_transforms = refresh_available_transforms(state)
         if not refreshed_transforms.ok then
@@ -166,6 +167,13 @@ function SessionWorkflow.create(options)
             return refreshed_transforms
         end
 
+        -- Session results belong to the ruleset that produced them. Stored
+        -- objects remain in the registry, but must not become implicit inputs
+        -- to a different musical system after the user changes the selection.
+        if ruleset_changed then
+            state.last_generated_object = nil
+            state.last_evaluation = nil
+        end
         state.last_error = nil
         return Result.ok({
             active_ruleset_id = state.active_ruleset_id,

@@ -28,7 +28,7 @@ function Tests.run()
 
     ReaForm.reset_state()
     local registered_builtins = ReaForm.register_builtin_rulesets()
-    assert_true(registered_builtins.ok and registered_builtins.data.count == 5, "main should register built-in rulesets through one orchestration helper")
+    assert_true(registered_builtins.ok and registered_builtins.data.count == require("main").builtin_count(), "main should register built-in rulesets through one orchestration helper")
     local resolved_serialism = ReaForm.resolve_ruleset("serialism.basic_row")
     assert_true(resolved_serialism.ok and resolved_serialism.data.id == serialism.id, "main should resolve registered rulesets by persisted id")
     local resolved_transform = ReaForm.resolve_transform("nr.P")
@@ -61,14 +61,15 @@ function Tests.run()
     assert_true(transformed.data.output.type == "Triad", "neo-riemannian transformation should not require line/species/cantus")
     test_count = test_count + 1
 
+    local reference = ReaForm.generate("cantus", {}).data.generated.properties
     local cp_generated = ReaForm.generate("counterpoint", {
-        reference = { segments = { "x", "y", "z" } },
+        reference = reference,
     })
     assert_true(cp_generated.ok, "counterpoint generation should use generic generator API")
 
     local cp_eval = ReaForm.evaluate(counterpoint, {
         candidate = cp_generated.data.generated.properties,
-        reference = { segments = { "x", "y", "z" } },
+        reference = reference,
     })
     assert_true(cp_eval.ok, "counterpoint evaluation should use generic evaluator API")
     assert_true(cp_eval.data.evaluation.passed == true, "counterpoint should pass through shared APIs")
