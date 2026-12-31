@@ -166,6 +166,15 @@ local function choose_card(app, label, current)
 end
 local Generators = require("reaform.rulesets.library")
 require("reaform.core.generator_registry").install(Generators)
+local joinHelp={
+    ["Shared attack"]="Replace A's last attack with B's first, sounding it once.",
+    ["Preserve A"]="Change only B's first pitch to match A's last. Keep both attacks.",
+    ["Preserve B"]="Change only A's last pitch to match B's first. Keep both attacks.",
+    ["Transpose A"]="Shift all of A to match B's first pitch. Keep both attacks.",
+    ["Transpose B"]="Shift all of B to match A's last pitch. Keep both attacks.",
+    ["Require match"]="Keep both attacks unchanged. Report a conflict if their pitches differ.",
+    ["Timed overlap"]="Start B this many beats before A ends."
+}
 local function operations(app,vm,local_selection)
     local ui,api,ctx=app.graph_ui,app.api,app.ctx
     local function select_one(label,items,key)
@@ -200,7 +209,7 @@ local function operations(app,vm,local_selection)
     table.insert(transforms,{id="expression",label="Pitch + Rhythm + Dynamics",kind="compose",operation={kind="compose",dynamics=true}})
     for _,d in ipairs(Generators.processes.list) do
         local list=lists[d.family]
-        list[#list+1]={id=d.key,label=d.label,kind="process",operation=d.create(),root=#d.ports==0}
+        list[#list+1]={id=d.key,label=d.label,kind="process",operation=d.create(),root=#d.ports==0,category=d.category}
     end
     for _,d in ipairs(Cards.list) do
         if d.network or d.evaluate then
@@ -210,6 +219,24 @@ local function operations(app,vm,local_selection)
     end
     local group=select_one("##operation",groups,ui.operation)
     ui.operation=group.id
+    if group.id=="transform" then
+        local options={{id="all",label="All transformations"}}
+        local seen={}
+        for _,entry in ipairs(transforms) do
+            local name=entry.category or "Core transformations"
+            if not seen[name] then
+                options[#options+1]={id=name,label=name}
+                seen[name]=true
+            end
+        end
+        ui.family=select_one("##transform_family",options,ui.family).id
+        if ui.family~="all" then
+            group.items={}
+            for _,entry in ipairs(transforms) do
+                if (entry.category or "Core transformations")==ui.family then table.insert(group.items,entry) end
+            end
+        end
+    end
     local item=select_one("##technique",group.items,ui[group.id.."_key"])
     ui[group.id.."_key"]=item.id
     api.ImGui_BeginDisabled(ctx,item.kind=="relation" and (not local_selection or vm.selected_node_id==scope(ui)) or false)
@@ -531,6 +558,7 @@ local function selected_settings(app, vm)
             api.ImGui_EndCombo(ctx)
         end
     end
+    require("reaper.transform_inspector")(app,vm,node,Generators,prefix,field,check,muted,button)
     local dirty = false
     local function read(key, label, value, kind)
         local updated, changed = field(app, prefix .. key, label, value, kind)
@@ -654,6 +682,52 @@ local function selected_settings(app, vm)
             s.values=read("values","Values separated by spaces",s.values)
             s.seed=read("controlSeed","Random seed",s.seed,"integer")
             muted(app,"Assign this control in the target inspector. Shape velocity accepts curves and patterns.")
+        elseif def.fields then
+            local s=operation.settings
+            if def.help then muted(app,def.help) end
+            for _,fieldDef in ipairs(def.fields) do
+                local key,label,kind=fieldDef[1],fieldDef[2],fieldDef[4]
+                local hidden=operation.ruleset=="voice_edit" and (
+                    key=="channel" and s.by~="MIDI channel" or key=="voice" and s.by~="Voice ID"
+                    or (key=="low" or key=="high") and s.by~="Pitch range"
+                    or key=="semitones" and s.action~="Transpose" or key=="name" and s.action~="Assign voice ID")
+                if operation.ruleset=="permutation" or operation.ruleset=="phrase_reorder" then
+                    hidden=key=="order" and s.method~="Custom" or key=="seed" and s.method~="Shuffle"
+                elseif operation.ruleset=="lock" then
+                    hidden=key=="pitch" and s.by~="Pitch" or key=="channel" and s.by~="Channel"
+                        or key=="indices" and s.by~="Note indices"
+                elseif operation.ruleset=="repair" then
+                    hidden=(key=="chords" or key=="beats") and s.harmony=="Off"
+                elseif operation.ruleset=="structural_alignment" then
+                    hidden=key=="meter" and s.mode~="Measures" or key=="unit" and s.mode~="Measures" and s.mode~="Beats"
+                elseif operation.ruleset=="redistribute" then
+                    hidden=key=="split" and s.mode~="Pitch band" or key=="beats" and s.mode~="Phrase"
+                elseif operation.ruleset=="instrument_transpose" then
+                    hidden=key=="custom" and s.instrument~="Custom"
+                elseif operation.ruleset=="elision" then
+                    hidden=key=="overlap" and s.mode~="Timed overlap"
+                end
+                if not hidden then
+                    local id=operation.ruleset.."/"..key
+                    if type(kind)=="table" then
+                        local draft=prefix..id
+                        s[key]=app.drafts[draft] or s[key]
+                        muted(app,label)
+                        api.ImGui_SetNextItemWidth(ctx,-1)
+                        if api.ImGui_BeginCombo(ctx,"##"..draft,s[key]) then
+                            for _,choice in ipairs(kind) do
+                                if api.ImGui_Selectable(ctx,choice,choice==s[key]) then
+                                    app.drafts[draft],s[key]=choice,choice
+                                end
+                            end
+                            api.ImGui_EndCombo(ctx)
+                        end
+                    else
+                        s[key]=read(id,label,s[key],kind)
+                    end
+                    if operation.ruleset=="elision" and key=="mode" then muted(app,joinHelp[s.mode] or "Choose a join.") end
+                end
+            end
         else
             for k,value in pairs(operation.settings) do
                 operation.settings[k]=read("option/"..k,k,value,"number")
@@ -1011,7 +1085,13 @@ local function canvas(app, vm, scene)
         local pos = view.positions[node.id] or node
         local rect = { x = x + view.pan_x + pos.x * zoom, y = y + view.pan_y + pos.y * zoom,
             w = scene.card_width * zoom, h = scene.card_height * zoom, node = node, inputs = {} }
-        local incoming = {}; for _, edge in ipairs(scene.edges) do if edge.to == node.id then incoming[#incoming + 1] = edge end end
+        local incoming = {}
+        for _,edge in ipairs(scene.edges) do
+            if edge.to==node.id then
+                if edge.morph then rect.morph=rect.y+rect.h-12*zoom
+                else incoming[#incoming+1]=edge end
+            end
+        end
         if node.ports then
             for index, name in ipairs(node.ports) do rect.inputs[name] = rect.y + zoom * (19 + index * 26) end
         end
@@ -1106,7 +1186,8 @@ local function canvas(app, vm, scene)
     for _, edge in ipairs(scene.edges) do
         local a, b = geometry[edge.from], geometry[edge.to]
         local color = edge.enabled == false and palette.border or edge.mode == "pinned" and palette.group or edge.mode == "manual" and palette.muted or palette[ b.node.color ]
-        wire(a.x + a.w, a.y + a.h / 2, b.x, b.inputs[edge.port or edge.id] or b.y + b.h / 2, palette[edge.port] or color)
+        local endpoint=edge.morph and b.morph or b.inputs[edge.port or edge.id]
+        wire(a.x + a.w, a.y + a.h / 2, b.x, endpoint or b.y + b.h / 2, edge.morph and palette.definition or palette[edge.port] or color)
     end
     for _, node in ipairs(scene.nodes) do
         local r, color = geometry[node.id], palette[node.color]
@@ -1175,6 +1256,9 @@ local function canvas(app, vm, scene)
             if zoom >= .78 and node.expandable then label(163, "Open graph >", color) end
         end
         api.ImGui_DrawList_PopClipRect(dl)
+        if r.morph then
+            api.ImGui_DrawList_AddCircleFilled(dl,r.x,r.morph,4.5,palette.definition)
+        end
         if node.input_role and zoom>=.60 then
             label(130,node.input_role.name..(node.input_role.required and " (required)" or " (+)"),palette.Pitch)
         end

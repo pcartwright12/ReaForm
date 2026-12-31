@@ -18,6 +18,10 @@ function P.valid(op)
     return true
 end
 function P.execute(op,inputs)
+    if op.mechanisms then
+        local id=inputs[1] and inputs[1].material.id or "transform"
+        return require("reaform.engine.transform_runner").run(op,inputs,id,{processes=P})
+    end
     local d=P.index[op.ruleset]
     local by={}
     for _,edge in ipairs(inputs) do by[edge.port]=edge end
@@ -26,6 +30,31 @@ function P.execute(op,inputs)
     end
     local ok,result,report=pcall(d.run,by,op.settings)
     if not ok then return D.fail("process.error",tostring(result)) end
+    if d.family=="Transform" and d.key~="lock" and by.Material then
+        local locked={}
+        for _,event in ipairs(by.Material.material.events) do
+            if event.locked then locked[event.id]=event end
+        end
+        if next(locked) then
+            local ordinal={}
+            for i,event in ipairs(result.events) do
+                local original=locked[event.id]
+                if original then
+                    if original.start+(original.duration or 0)>result.duration+1e-8 then
+                        return D.fail("process.lock","Unlock notes before shortening the passage past them.")
+                    end
+                    result.events[i]=D.copy(original)
+                    locked[event.id]=nil
+                end
+                ordinal[event.id]=i
+            end
+            if next(locked) then return D.fail("process.lock","Unlock notes before removing or replacing them.") end
+            table.sort(result.events,function(a,b)
+                if a.start==b.start then return ordinal[a.id]<ordinal[b.id] end
+                return a.start<b.start
+            end)
+        end
+    end
     return R.ok(result),report
 end
 local function analysis(method)
@@ -131,6 +160,7 @@ end
 for _,name in ipairs({"Pitch","Velocity","Contour","Intervals","Pitch class"}) do
     register("follow_"..name,"Transform","Follow "..name,{"Material",name},follow(name))
 end
+require("reaform.rulesets.transformations")(P)
 register("destination","Output","MIDI destination",{"Material"},function(input)
     if input.Material.output=="MIDI" then return require("reaform.rulesets.card_ports").original(input.Material.material) end
     return D.copy(input.Material.material)

@@ -2,6 +2,7 @@ local Data = require("reaform.utils.data")
 local Result = require("reaform.utils.result")
 local Validation = require("reaform.utils.validation")
 local Workspace = require("reaform.core.composition_workspace")
+local TransformOptions=require("reaform.core.transform_options")
 local Graph = {}
 Graph.PHASES = Workspace.order
 local phases = {}; for _, phase in ipairs(Graph.PHASES) do phases[phase] = true end
@@ -60,6 +61,8 @@ function Graph.validate(graph,provider)
             ports[node.id] = {}
             for _, port in ipairs(Graph.ports(node,provider)) do ports[node.id][port] = true end
         end
+        local validControls,problem=TransformOptions.validate(node.operation,provider)
+        if not validControls then return fail("transform",problem) end
         local musical = Workspace.validate_musical(node.musical)
         if not musical.ok then return musical end
         if kind=="process" then
@@ -103,7 +106,7 @@ function Graph.validate(graph,provider)
             end
         end
     end
-    local driven={}
+    local driven,morphs={},{}
     for _, edge in ipairs(graph.edges) do
         if type(edge) ~= "table" or not named(edge.id) or edge_ids[edge.id] or not nodes[edge.from] or not nodes[edge.to]
             or edge.from == edge.to or (edge.mode ~= "auto" and edge.mode ~= "manual" and edge.mode ~= "pinned") then
@@ -123,7 +126,14 @@ function Graph.validate(graph,provider)
         elseif source.operation.kind == "definition" or Graph.workspace(source) ~= Graph.workspace(target) then
             return fail("workspace_edge", "Add a reference from Published Material to use this definition.")
         end
-        if edge.parameter~=nil then
+        if edge.morph~=nil then
+            if edge.morph~=true or edge.parameter or edge.port or edge.output or edge.relationship or edge.enabled~=nil
+                or edge.gap_before or morphs[edge.to] or not target.operation.mechanisms
+                or not TransformOptions.supports(source.operation,provider) then
+                return fail("morph","Choose one other transformation as the morph target.")
+            end
+            morphs[edge.to]=true
+        elseif edge.parameter~=nil then
             driven[target.id]=driven[target.id] or {}
             if edge.port or edge.output or not provider.controls or not provider.controls.valid(source.operation,target.operation,edge.parameter)
                 or driven[target.id][edge.parameter] then return fail("control","Invalid or duplicate parameter connection.") end
@@ -134,7 +144,7 @@ function Graph.validate(graph,provider)
             if not ports[target.id][edge.port] then return fail("port", "Choose an available input on this card.") end
             ports[target.id][edge.port] = nil
         elseif edge.port ~= nil then return fail("port", "This card does not accept named ports.") end
-        local key = edge.from .. "\0" .. edge.to .. "\0" .. (edge.port or edge.parameter or "")
+        local key = edge.from .. "\0" .. edge.to .. "\0" .. (edge.morph and "@morph" or edge.port or edge.parameter or "")
         if pairs_seen[key] then return fail("duplicate_edge", "Duplicate connection between the same nodes.") end
         if edge.mode == "pinned" and not named(edge.revision_id) then return fail("missing_pin", "Pinned connections need a revision id.") end
         if edge.order ~= nil and type(edge.order) ~= "number" then return fail("invalid_edge", "Connection order must be numeric.") end
@@ -180,7 +190,7 @@ function Graph.validate(graph,provider)
 end
 function Graph.inputs(graph, id,include_parameters)
     local inputs = {}
-    for _, edge in ipairs(graph.edges) do if edge.to == id and (include_parameters or not edge.parameter) then inputs[#inputs + 1] = edge end end
+    for _, edge in ipairs(graph.edges) do if edge.to == id and (include_parameters or not edge.parameter and not edge.morph) then inputs[#inputs + 1] = edge end end
     table.sort(inputs, function(a, b)
         if (a.order or 0) ~= (b.order or 0) then return (a.order or 0) < (b.order or 0) end
         return a.id < b.id

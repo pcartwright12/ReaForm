@@ -122,7 +122,7 @@ function Material.parallel(inputs, node_id)
 end
 -- Common clip operations are independent of a tonal ruleset. Opaque MIDI is
 -- retained; time reversal pairs note-on/off events before changing their time.
-function Material.variation(input, node_id, operation)
+function Material.variation(input, node_id, operation, skipPitch)
     if operation.bypass then return Material.realize(input, node_id, 1, 1) end
     local transformed, pairs_by_on, pending = Data.copy(input), {}, {}
     if operation.retrograde or operation.inversion_axis or (operation.transpose or 0)~=0 then
@@ -177,7 +177,9 @@ function Material.variation(input, node_id, operation)
         return value
     end
     for _, event in ipairs(transformed.events) do
-        if event.kind == "note" then
+        if skipPitch and skipPitch[event.id] then
+            -- Excluded notes can be outside the range of the selected transposition.
+        elseif event.kind == "note" then
             local value = pitch(event.pitch); if not value then return fail("pitch_range", "This clip transformation exceeds the MIDI pitch range.") end
             if event.pitch~=value then event.spelling=nil; transformed.key_signature=nil end
             event.pitch = value
@@ -209,6 +211,22 @@ function Material.variation(input, node_id, operation)
     local leading, ending_silence = operation.leading_silence or 0, operation.ending_silence or 0
     for _, event in ipairs(realized.data.events) do event.start = event.start + leading end
     realized.data.duration = realized.data.duration + leading + ending_silence
+    local locked={}
+    for _,event in ipairs(input.events) do if event.locked then locked[event.id]=event end end
+    if next(locked) then
+        for i,event in ipairs(realized.data.events) do
+            local original=locked[event.source_event_id]
+            if original then
+                if operation.retrograde or operation.trim_start or operation.trim_end or leading~=0
+                    or (operation.duration_scale or 1)~=1 or (operation.repeats or 1)~=1 then
+                    return fail("locked","Unlock notes before changing the whole clip's timing.")
+                end
+                local copy=Data.copy(original)
+                copy.id,copy.source_event_id=event.id,event.source_event_id
+                realized.data.events[i]=copy
+            end
+        end
+    end
     return Material.validate(realized.data)
 end
 local function event_map(material)

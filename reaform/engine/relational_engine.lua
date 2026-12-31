@@ -4,7 +4,7 @@ local Graph = require("reaform.core.composition_graph")
 local Material = require("reaform.core.material")
 local Action = require("reaform.core.action_reference")
 local Engine = {}
-local Properties = require("reaform.core.property_composition")
+local Transform = require("reaform.engine.transform_runner")
 local function check_constraints(material, operation)
     local conflicts = {}
     if operation.fixed_duration and math.abs(material.duration - operation.fixed_duration) > 1e-9 then
@@ -40,6 +40,7 @@ function Engine.evaluate(state, roots, options)
         if execute[id] then
             local node, inputs, blocked, upstream_changed = checked.data.nodes[id], {}, nil, false
             local controls={}
+            local morph,morphEdge
             for _, edge in ipairs(Graph.inputs(candidate.graph, id,true)) do
                 if edge.enabled ~= false then
                     local output, status
@@ -49,7 +50,8 @@ function Engine.evaluate(state, roots, options)
                     else output, status = candidate.outputs[edge.from], candidate.statuses[edge.from] end
                     if edge.mode ~= "pinned" and execute[edge.from] then upstream_changed = true end
                     if not output or not status or status.state ~= "ready" then blocked = edge.from; break end
-                    if edge.parameter then controls[edge.parameter]=output
+                    if edge.morph then morph,morphEdge=output,edge.id
+                    elseif edge.parameter then controls[edge.parameter]=output
                     else inputs[#inputs + 1] = { material = Data.copy(output), edge_id = edge.id, gap_before = edge.gap_before, port = edge.port, output=edge.output, relationship=edge.relationship } end
                 end
             end
@@ -84,35 +86,12 @@ function Engine.evaluate(state, roots, options)
                         Graph.node(candidate.graph, id).operation.action.expected_fingerprint = pending.resolved.fingerprint
                     end
                 end
-            elseif node.operation.kind=="process" then
-                executed,assessment=provider.processes.execute(node.operation,inputs)
             elseif node.operation.kind=="evaluate" then
                 executed,assessment=provider.evaluate_card(node.operation,inputs)
-            elseif node.operation.kind == "generate" then
-                executed = provider.run(node.operation,inputs[1] and inputs[1].material,nil,inputs)
-            elseif node.operation.kind == "compose" then
-                executed = Properties.compose(inputs, id)
             elseif node.operation.kind == "definition" or node.operation.kind == "reference" then
                 executed = Material.validate(inputs[1].material)
-            elseif node.operation.kind == "relation" then
-                executed = Material.variation(inputs[1].material, id, node.operation)
-            elseif node.operation.kind == "parallel" then
-                executed = Material.parallel(inputs, id)
             else
-                local sequence, repeats = {}, node.operation.repeats or 1
-                local count = 0; for _, input in ipairs(inputs) do count = count + #input.material.events end
-                if type(repeats) ~= "number" or repeats < 1 or repeats % 1 ~= 0 or repeats > 10000 then
-                    executed = Data.fail("composition.invalid_repeats", "Arrangement repetitions must be an integer from 1 to 10000.")
-                elseif count * repeats > Material.MAX_EVENTS or #inputs * repeats > 100000 then
-                    executed = Data.fail("material.event_limit", "Arrangement expansion exceeds the current processing limit.")
-                else
-                    for occurrence = 1, repeats do
-                        for _, input in ipairs(inputs) do sequence[#sequence + 1] = { material = input.material,
-                            edge_id = input.edge_id .. "/" .. occurrence, gap_before = input.gap_before } end
-                    end
-                    executed = Material.sequence(sequence, id)
-                    if executed.ok then executed.data.duration = executed.data.duration + (node.operation.trailing_silence or 0) end
-                end
+                executed,assessment=Transform.run(node.operation,inputs,id,provider,morph)
             end
             if executed.ok then
                 executed.data.id = id
@@ -129,6 +108,7 @@ function Engine.evaluate(state, roots, options)
                 candidate.statuses[id] = { state = "ready", assessment=assessment }
                 local refs = {}; for _, input in ipairs(inputs) do refs[#refs + 1] = { edge_id = input.edge_id,
                     material_id = input.material.id, fingerprint = Data.fingerprint(input.material) } end
+                if morph then refs[#refs+1]={edge_id=morphEdge,material_id=morph.id,fingerprint=Data.fingerprint(morph),morph=true} end
                 candidate.provenance[id] = { inputs = refs, action = receipt, kind = options.authored_outputs and options.authored_outputs[id] and "authored" or "derived" }
                 recomputed[#recomputed + 1] = id
             else

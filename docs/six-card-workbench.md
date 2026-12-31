@@ -11,6 +11,48 @@ Restart the Composition script to see the new library. Open Composition Graph. S
 | Control | Choose Numeric control | One value, a repeating pattern, a curve or seeded choices |
 | Output | Select the finished material and choose MIDI destination | A terminal card for a REAPER item or a new MIDI file |
 
+## Transform a selection
+
+Select a source or another card with material, choose **Transform**, choose a family or **All transformations**, pick a technique and click **+ Transform**. Edit the inspector and click **Apply settings**. A beat is a quarter note. Use **Material** for the edited output. **Connect MIDI unchanged** still routes the original payload when one was captured.
+
+Choose **Transform controls** in the inspector to [select notes, vary strength and probability, preserve properties, automate a parameter, iterate or morph between branches](transform-controls.md). These controls are available on all 82 techniques. Apply the technique settings before editing the shared controls.
+
+See the [six additional families](transformation-coverage.md) for thematic development, rhythm, harmony, performance, orchestration and constraints. **Elision** and **Interleaving** need a **Second** input. **Structural alignment** and **Motif distribution across structural anchors** need a **Guide**. Choose those inputs in the inspector. The techniques below are under **Core transformations**.
+
+### Reorder and develop a motif
+
+| Technique | Controls and behavior |
+| --- | --- |
+| Pitch rotation | Rotate pitches through the existing notes. +1 brings the second pitch first and wraps the first to the end. Negative shifts rotate the other way. Velocities, channels and timing stay in place. |
+| Rhythmic rotation | Rotate note lengths and the spacing between attacks while keeping the pitch order. Simultaneous notes stay together. |
+| Permutation | Choose **Whole attacks**, **Pitches** or **Rhythm**. Use **Shuffle** with a repeatable seed or **Custom** with each one-based index exactly once. For three entries, `3 1 2` places the last first. Whole attacks move chord tones, lengths, velocities and following gaps together. |
+| Interval expansion | Fix the first or last note and multiply each successive semitone interval by a factor from 1 to 127. A factor of 2 turns C4–D4–E4 into C4–E4–G♯4 with the first note fixed. |
+| Interval compression | Choose the same anchor and a multiplier from 0 to 1. A factor of 0 collapses all pitches to the anchor. Both interval techniques round each step to the nearest semitone, with ties away from zero. |
+| Modal remapping | Choose source and destination tonics and scales. Corresponding degrees move together. Chromatic notes can keep their alteration above the lower degree, stay at their absolute pitch or move to the corresponding lower degree. The destination key becomes the assigned key. |
+| Pitch-class substitution | Replace one pitch class across all octaves. Choose the nearest match (ties upward), or force the change upward or downward. All other pitches stay fixed. |
+| Melodic interpolation | Insert up to the requested number of distinct chromatic passing notes between successive pitches. The notes share the first note's sounding time up to the next attack. Rests and original attack positions stay in place. Repetitions and semitone steps are unchanged. |
+
+**All notes** processes pitches in onset order, breaking ties by event order. **By voice** processes each voice ID separately and falls back to MIDI channel for unassigned notes. For simultaneous notes, interpolation needs separate voices or an extracted line. Out-of-range pitches cause a conflict.
+
+For rhythmic operations, each distinct onset begins a slot ending at the next onset or clip end. Leading silence stays fixed. When chord sizes differ, rhythm-only edits take lengths in note order and cycle through the incoming lengths as needed. Controllers stay at their original times. Pitch-only permutations count individual notes, while rhythm and whole-attack permutations count slots.
+
+### Shape the material and its performance
+
+| Technique | Controls and behavior |
+| --- | --- |
+| Diatonic transposition | Choose tonic, scale and signed steps. In C major, +2 maps C to E and E to G. Chromatic notes retain their alteration above the lower scale degree. Available scales include major, natural and harmonic minor, Dorian, Phrygian, Lydian, Mixolydian and Locrian. |
+| Fragmentation | Enter a zero-based start and length in beats. Notes crossing the window are clipped, and the selected span starts at zero. The fragment stops at the end of the input. |
+| Rhythmic displacement | Positive values insert silence before all events. Negative values move events earlier and trim anything before zero. The clip duration changes by the offset. |
+| Quantization | Choose grid size in beats, strength from 0 to 100%, and onsets alone or onsets and releases. A grid of 0.25 means sixteenth notes. If both ends snap to the same point, the note gets one grid unit. |
+| Ornamentation | Pick an upper neighbor, lower neighbor or turn. Set the distance in semitones, minimum duration and note spacing. The pattern divides the original duration equally. Counting starts at the first attack, including individual chord tones. |
+| Melodic variation | Choose tonic, scale, seed, probability per note, maximum scale steps and whether to protect the first and last notes. A fixed seed repeats the choices. |
+| Articulation shaping | Scale each note's duration or the distance to the next distinct attack in its voice. Unassigned notes use their channel. The last attack uses its original duration. Values above 100% can overlap notes. |
+| Independent voice manipulation | Select by MIDI channel (1–16), voice ID or inclusive MIDI pitch range. Extract, mute, transpose or assign an ID. Selection affects notes and their paired releases. Other messages remain in the material. |
+
+For example, to edit the top register of a single-channel chord passage, select **Independent voice manipulation → Pitch range**, set the lower bound to 60 and choose **Assign voice ID**. Enter `Upper` and apply. Add another instance, select **Voice ID**, enter `Upper` and choose **Transpose**. The notes keep their identity if they cross the original pitch boundary. This is an explicit selection, so crossing voices may require separate source channels or authored IDs.
+
+For a worked example with multiple voices, see [Transformation coverage](transformation-coverage.md).
+
 ## Make and reshape a phrase
 
 1. Choose **Source > Custom MIDI > + Source**. Select **Edit MIDI** and add notes by pitch, start, length, velocity and channel. The card uses beats and channel numbers 1-16. Use Advanced for full source editing. For an observed item choose REAPER MIDI item in linked mode and edit the original in REAPER.

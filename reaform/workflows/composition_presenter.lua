@@ -260,7 +260,10 @@ function Presenter.create(workflow, options)
             for i,edge in ipairs(inputs) do edge.order=i end
             nextOrder=#inputs+1
         elseif node.operation.kind ~= "sequence" and node.operation.kind ~= "parallel" then
-            for index = #current.graph.edges, 1, -1 do if current.graph.edges[index].to == to and not current.graph.edges[index].parameter then table.remove(current.graph.edges, index) end end
+            for index = #current.graph.edges, 1, -1 do
+                local edge=current.graph.edges[index]
+                if edge.to==to and not edge.parameter and not edge.morph then table.remove(current.graph.edges,index) end
+            end
         end
         current.graph.edges[#current.graph.edges + 1] = { id = Ids.generate("edge"), from = from, to = to, mode = "auto", port = port, order=nextOrder, output=output }
         return presenter.dispatch({ { kind = "graph", graph = current.graph } })

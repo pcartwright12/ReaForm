@@ -4,6 +4,9 @@ local Result = require("reaform.utils.result")
 local Material = require("reaform.core.material")
 local Ids = require("reaform.core.ids")
 local Midi = {}
+function Midi.terminal(e,m)
+    return e.kind=="midi" and math.abs(e.start-m.duration)<1e-9 and (e.message_hex=="" or e.message_hex:lower():match("^b%x7b00$"))
+end
 function Midi.to_hex(bytes) return (bytes:gsub(".", function(char) return string.format("%02x", char:byte()) end)) end
 function Midi.from_hex(hex)
     if type(hex) ~= "string" or #hex % 2 ~= 0 or hex:find("[^%x]") then return Data.fail("midi.invalid_hex", "MIDI data must be an even-length hex string.") end
